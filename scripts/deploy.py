@@ -58,3 +58,11 @@ if __name__ == '__main__':
 
     if os.path.isdir('out/customization'):
         copy_to_data('customization-data.json', 'customization')
+        # Copy per-category sprite folders (bodySkins, hairs, eyes, shirts, pants, …)
+        sprites_dst = '../src/assets/customization'
+        os.makedirs(sprites_dst, exist_ok=True)
+        for entry in os.scandir('out/customization'):
+            if entry.is_dir():
+                cat_dst = path.join(sprites_dst, entry.name)
+                rmtree(cat_dst, ignore_errors=True)
+                copytree(entry.path, cat_dst, False, None)
