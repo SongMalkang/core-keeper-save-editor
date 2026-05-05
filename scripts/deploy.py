@@ -55,3 +55,6 @@ if __name__ == '__main__':
 
     if os.path.isdir('out/conditions'):
         copy_to_data('condition-data.json', 'conditions')
+
+    if os.path.isdir('out/customization'):
+        copy_to_data('customization-data.json', 'customization')
