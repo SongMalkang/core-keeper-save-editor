@@ -94,6 +94,11 @@ export class CharacterCustomizationComponent implements OnInit {
     return this.selectedIndex[category] ?? 0;
   }
 
+  getCurrentOption(category: string): CustomizationOption | undefined {
+    const opts: CustomizationOption[] = this.options[category] ?? [];
+    return opts[this.getCurrentIndex(category)];
+  }
+
   onChange(category: string, optionIndex: number): void {
     if (!this.customization) {
       return;

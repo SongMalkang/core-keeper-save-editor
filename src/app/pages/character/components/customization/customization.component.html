@@ -4,14 +4,26 @@
 
     <ng-container *ngFor="let entry of categoryEntries">
       <label [for]="'cust-' + entry.category">{{ entry.displayLabel }}:</label>
-      <select
-        [id]="'cust-' + entry.category"
-        [value]="getCurrentIndex(entry.category)"
-        (change)="onChange(entry.category, +$any($event.target).value)">
-        <option
-          *ngFor="let opt of options[entry.category]; let i = index"
-          [value]="i">{{ opt.label }}</option>
-      </select>
+      <div class="customization-row">
+        <select
+          [id]="'cust-' + entry.category"
+          [value]="getCurrentIndex(entry.category)"
+          (change)="onChange(entry.category, +$any($event.target).value)">
+          <option
+            *ngFor="let opt of options[entry.category]; let i = index"
+            [value]="i">{{ opt.label }}</option>
+        </select>
+        <div class="preview">
+          <img
+            *ngIf="getCurrentOption(entry.category)?.sprite"
+            [src]="getCurrentOption(entry.category)?.sprite"
+            [alt]="getCurrentOption(entry.category)?.label" />
+          <div
+            *ngIf="!getCurrentOption(entry.category)?.sprite && getCurrentOption(entry.category)?.color"
+            class="color-chip"
+            [style.background-color]="getCurrentOption(entry.category)?.color"></div>
+        </div>
+      </div>
     </ng-container>
 
     <label for="cust-role">Role:</label>
