@@ -42,3 +42,74 @@ Examples:
 * feature/#123_removing_items_from_inventory
 * fix/#1234_items_overflowing
 * fix/#123_skill_calculation
+
+## Development Setup
+
+### Prerequisites
+
+- Node.js 18+ (Angular 15 supports Node 14.20+, 16.14+, 18.10+)
+- npm 8+
+
+### Install and run
+
+````sh
+npm install
+npm start          # serves on http://localhost:4200
+````
+
+### Run tests
+
+````sh
+npm test           # karma + jasmine, opens browser
+npx ng test --watch=false --browsers=ChromeHeadless   # CI-style headless
+````
+
+### Build for production
+
+````sh
+npm run build
+````
+
+## Working with Save Formats
+
+Core Keeper occasionally bumps its save format version (currently 1.2.x is
+v14, prior versions were v12). When contributing changes that touch save
+format handling:
+
+1. Open an issue first describing the format change.
+2. Attach a sample save (with personal data such as `playerGuid` redacted
+   if uncomfortable, though save files generally contain no privacy-sensitive
+   information).
+3. Prefer **backward-compatible** changes: declare new fields as optional
+   (`field?: T`) so older saves keep loading.
+4. Verify round-trip: import → export → byte-level diff against the original.
+
+### Int64 fields and JS number precision
+
+Some v14 fields store Int64 values (e.g. `characterCustomizationNew.skinColor.m_low`).
+JavaScript's `JSON.parse` would silently truncate these to `Number.MAX_SAFE_INTEGER`
+(2^53 − 1) precision, corrupting the value. To work around this, the editor
+wraps `m_low` and `m_high` in string sentinels during import and unwraps
+them during export — see the regex in
+`src/app/components/tab-group/tab-group.component.ts`. The pattern is
+analogous to the existing `Infinity` sentinel.
+
+If you add a new field that stores Int64 values, follow the same pattern:
+declare the type as `Int64Pair` (`{ m_low: string; m_high: string }`) and
+extend the regex if the JSON path differs.
+
+## Scope boundaries for current PRs
+
+The repository currently has work staged on branch `1.2.0.7` to bring 1.2.x
+support online. Work is split into discrete commit groups so each can be
+reviewed independently:
+
+- **Save format v14 model + round-trip** — type definitions and sentinel
+  regex. No UI changes.
+- **Item data extraction (1.2)** — Python pipeline updates for the new
+  `*DataBlock` asset layout. Requires an AssetRipper dump.
+- **Customization editing UI** — depends on the model PR and on IL2CPP
+  decoding of `m_low`/`m_high` semantics.
+
+If you're picking up an unfinished thread, comment on the relevant issue
+first.
