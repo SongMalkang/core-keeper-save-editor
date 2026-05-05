@@ -1,4 +1,5 @@
 import { CharacterCostomization } from './character-customization';
+import { CharacterCustomizationNew } from './character-customization-new';
 import { Condition } from './condition';
 import { InventorySlot } from './inventory-slot';
 import { Server } from './server';
@@ -9,11 +10,15 @@ export interface Character {
   version: number;
   characterGuid: string;
   characterCustomization: CharacterCostomization;
+  characterCustomizationNew?: CharacterCustomizationNew;
   discoveredObjects: [];
   servers: Server[];
   skills: Skill[];
   activatedCrystals: [];
   inventory: InventorySlot[];
+  inventoryObjectNames?: string[];
+  inventoryAuxData?: { index: number; data: string }[];
+  lockedObjects?: boolean[];
   conditionsList: Condition[];
   hasUnlockedSouls: boolean;
   coinAmount: number;
@@ -25,4 +30,7 @@ export interface Character {
   discoveredBiomes: [];
   discoveredObjects2: InventorySlot[];
   disabledSoulPowers: [];
+  hasPlayedOutro?: boolean;
+  completedTutorials?: number[];
+  lastActiveSession?: { Value: { x: number; y: number; z: number; w: number } };
 }

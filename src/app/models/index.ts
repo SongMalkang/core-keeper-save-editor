@@ -11,3 +11,5 @@ export * from './save-file/character-name';
 export * from './save-file/inventory-slot';
 export * from './save-file/skill-talent-tree';
 export * from './save-file/character-customization';
+export * from './save-file/int64-pair';
+export * from './save-file/character-customization-new';
