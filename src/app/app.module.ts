@@ -18,6 +18,7 @@ import { ItemTooltipDirective } from './directives';
 import { TalentTooltipDirective } from './directives/talent-tooltip.directive';
 import { AboutComponent } from './pages/about/about.component';
 import { CharacterComponent } from './pages/character/character.component';
+import { CharacterCustomizationComponent } from './pages/character/components/customization/customization.component';
 import { HelpComponent } from './pages/help/help.component';
 import { EquipmentComponent } from './pages/items/components/equipment/equipment.component';
 import { InventoryComponent } from './pages/items/components/inventory/inventory.component';
@@ -48,6 +49,7 @@ import { InventoryPipe } from './pipes/inventory.pipe';
     ItemsComponent,
     SkillPageComponent,
     CharacterComponent,
+    CharacterCustomizationComponent,
     ItemDetailComponent,
     TalentComponent,
     TalentTreeComponent,

@@ -1,3 +1,4 @@
+<div class="flex gap-4 flex-wrap">
 <app-card class="w-96 !grid grid-cols-2 gap-3">
   <label for="name">Charactername:</label>
   <input id="name" type="text" [value]="this.currentName" (change)="this.onNameChange($event)" />
@@ -62,3 +63,5 @@
     <button class="px-4 pb-2" (click)="this.resetCharacter()">Reset character</button>
   </div>
 </app-card>
+<app-character-customization></app-character-customization>
+</div>

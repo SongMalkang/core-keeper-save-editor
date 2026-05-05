@@ -1,0 +1,34 @@
+<ng-container *ngIf="this.customization; else noCustomization">
+  <app-card class="customization-card !grid grid-cols-2 gap-3">
+    <h2 class="col-span-2 text-sm font-semibold uppercase tracking-wide opacity-60">Visual Customization</h2>
+
+    <ng-container *ngFor="let entry of categoryEntries">
+      <label [for]="'cust-' + entry.category">{{ entry.displayLabel }}:</label>
+      <select
+        [id]="'cust-' + entry.category"
+        [value]="getCurrentIndex(entry.category)"
+        (change)="onChange(entry.category, +$any($event.target).value)">
+        <option
+          *ngFor="let opt of options[entry.category]; let i = index"
+          [value]="i">{{ opt.label }}</option>
+      </select>
+    </ng-container>
+
+    <label for="cust-role">Role:</label>
+    <input
+      id="cust-role"
+      type="number"
+      min="0"
+      [(ngModel)]="this.customization.role"
+      (change)="this.onRoleChange()" />
+  </app-card>
+</ng-container>
+
+<ng-template #noCustomization>
+  <app-card class="customization-card">
+    <p class="text-sm opacity-70">
+      Visual customization editing requires a save in game version 1.2+
+      (save format v14). Re-save your character in-game and re-import to enable.
+    </p>
+  </app-card>
+</ng-template>

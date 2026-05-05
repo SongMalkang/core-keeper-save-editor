@@ -1,0 +1,11 @@
+.customization-card {
+  width: 24rem;
+}
+
+select {
+  @apply w-full;
+}
+
+input[type='number'] {
+  @apply w-full;
+}
