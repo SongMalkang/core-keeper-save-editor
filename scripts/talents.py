@@ -23,21 +23,25 @@ divide_by_ten = [
 
 
 if __name__ == '__main__':
+    from glob import iglob
+
     translations = util.get_translations()
     skill_talent_name_to_translation = {}
 
-    talent_icons = {}
-    with open('./dump/CoreKeeper/ExportedProject/Assets/Texture2D/talent_icons.png.meta', 'r') as file:
-        metadata = yaml.safe_load(file)
-        for sprite in metadata['TextureImporter']['spriteSheet']['sprites']:
-            internal_id = sprite['internalID']
-            rect = sprite['rect']
-            x = rect['x']
-            y = rect['y']
-            talent_icons[internal_id] = {
-                'x': x,
-                'y': y
-            }
+    # 1.2 change: talent_icons.png.meta no longer contains a spriteSheet sprites list.
+    # Each icon is now its own Sprite asset (Assets/Sprite/talent_icons_N.asset).
+    # Build a dict: sprite_asset_guid -> (x, y) from the Sprite asset's m_Rect.
+    # The talent['icon'] field is {fileID: 21300000, guid: <sprite_guid>, type: 2}.
+    talent_icons = {}  # {sprite_guid: {'x': int, 'y': int}}
+    for meta_filepath in iglob(os.path.join(util.DUMP_ROOT, 'Sprite/talent_icons_*.asset.meta')):
+        with open(meta_filepath, 'r') as mf:
+            meta = yaml.safe_load(mf)
+        sprite_guid = meta['guid']
+        asset_filepath = meta_filepath[:-5]  # strip .meta
+        sprite_doc = UnityDocument.load_yaml(asset_filepath)
+        sprite_obj = sprite_doc.data[0]
+        rect = sprite_obj.m_Rect
+        talent_icons[sprite_guid] = {'x': rect['x'], 'y': rect['y']}
 
     # Find all the translations that start with SkillTalents/' After that split them:
     # 'SkillTalents/ChanceForExtraOre' is split into _ = 'SkillTalents' and condition_name = 'ChanceForExtraOre'.
@@ -52,21 +56,32 @@ if __name__ == '__main__':
     # Create out/talents folder if it does not exist
     os.makedirs('out/talents/image', exist_ok=True)
     talent_data = {}
-    # Init data with 9 arrays. We group the data by their skillID, so we access the talents by skill
-    for i in range(9):
-        talent_data[i] = []
-    icons_image = Image.open('./dump/CoreKeeper/ExportedProject/Assets/Texture2D/talent_icons.png')
+    # Init data arrays lazily per skillID so new skills in 1.2 are handled automatically.
+    # Previously hardcoded to 9 skills (range(9)), but 1.2 may add more.
+    icons_image = Image.open(os.path.join(util.DUMP_ROOT, 'Texture2D/talent_icons.png'))
 
-    doc = UnityDocument.load_yaml('./dump/CoreKeeper/ExportedProject/Assets/Resources/SkillTalentsTable.asset')
+    # Resources/SkillTalentsTable.asset path is unchanged in 1.2
+    doc = UnityDocument.load_yaml(os.path.join(util.DUMP_ROOT, 'Resources/SkillTalentsTable.asset'))
     mono_behaviour = doc.get(class_name='MonoBehaviour')
     icon_index = 0
     for skill_talent_tree in mono_behaviour.skillTalentTrees:
         skill_id = skill_talent_tree['skillID']
+        if skill_id not in talent_data:
+            talent_data[skill_id] = []
         for talent in skill_talent_tree['skillTalents']:
-            name = skill_talent_name_to_translation[talent['name']]
+            # 1.2 may add new talent names without translations; skip them gracefully
+            name = skill_talent_name_to_translation.get(talent['name'])
+            if name is None:
+                continue
             increment = talent['conditionValuePerPoint']
             conditoin_id = talent['givesCondition']
-            tenth = divide_by_ten[skill_id][len(talent_data[skill_id])] == 1
+            # 1.2 may have more talents per skill than the divide_by_ten table covers;
+            # default to False (no division) for any out-of-range entries
+            talent_index = len(talent_data[skill_id])
+            if skill_id < len(divide_by_ten) and talent_index < len(divide_by_ten[skill_id]):
+                tenth = divide_by_ten[skill_id][talent_index] == 1
+            else:
+                tenth = False
             talent_data[skill_id].append({
                 'name': name,
                 'increment': increment,
@@ -75,10 +90,15 @@ if __name__ == '__main__':
                 'iconIndex': icon_index
             })
 
-            icon_id = talent['icon']['fileID']
-            icon_x_y = talent_icons[icon_id]
-            x = icon_x_y['x']
-            y = icon_x_y['y']
+            # 1.2 change: icon is now a Sprite asset GUID, not a spriteSheet internalID
+            icon_guid = talent['icon']['guid']
+            icon_x_y = talent_icons.get(icon_guid)
+            if icon_x_y is None:
+                # Fallback: use top-left corner as placeholder
+                x, y = 0, 0
+            else:
+                x = icon_x_y['x']
+                y = icon_x_y['y']
 
             cropped_x = x
             cropped_y = icons_image.height - y - 16

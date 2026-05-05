@@ -22,9 +22,9 @@ def get_objectinfo_monobehaviour() -> [dict]:
         return objectinfo_monobehaviour
 
     logger = logging.getLogger('get_objectinfo_monobehaviour')
-    # Get the PugDatabase and read all the prefabs (objects)
+    # 1.2 change: PugDatabase moved from Assets/PrefabInstance/ to Assets/GameObject/
     pug_database_doc = UnityDocument.load_yaml(
-        'dump/CoreKeeper/ExportedProject/Assets/PrefabInstance/PugDatabase.prefab'
+        os.path.join(util.DUMP_ROOT, 'GameObject/PugDatabase.prefab')
     )
     pug_database_mono_behaviour = pug_database_doc.filter(class_names=('MonoBehaviour',))[0]
     object_id_guids: [str] = []
@@ -39,7 +39,8 @@ def get_objectinfo_monobehaviour() -> [dict]:
     left_object_id_guids = object_id_guids.copy()
     prefab_paths: [str] = []
 
-    for prefab_meta_path in glob("dump/CoreKeeper/ExportedProject/Assets/PrefabInstance/*.meta"):
+    # 1.2 change: prefabs moved from Assets/PrefabInstance/ to Assets/GameObject/
+    for prefab_meta_path in glob(os.path.join(util.DUMP_ROOT, "GameObject/*.meta")):
         with open(prefab_meta_path) as file:
             content = file.read()
             for i, guid in enumerate(left_object_id_guids):
@@ -101,7 +102,12 @@ def get_objectinfo_monobehaviour() -> [dict]:
         if len(monobehaviour_cooldown) > 1:
             logging.warning('Multiple Coolodnw MonoBehaviour found in %s', prefab_path)
         if len(monobehaviour_cooldown) > 0:
-            prefab_objectinfo['cooldown'] = monobehaviour_cooldown[0].cooldown
+            # 1.2: cooldown field may be a YAML object reference (fileID dict) in some MonoBehaviours;
+            # pick the first entry whose cooldown is an actual numeric value.
+            for mb_cd in monobehaviour_cooldown:
+                if isinstance(mb_cd.cooldown, (int, float)):
+                    prefab_objectinfo['cooldown'] = mb_cd.cooldown
+                    break
 
         monobehaviour_turns_into_food = prefab_doc.filter(class_names=('MonoBehaviour',), attributes=('turnsIntoFood',))
         if len(monobehaviour_turns_into_food) > 1:
@@ -128,16 +134,51 @@ def get_objectinfo_monobehaviour() -> [dict]:
 
 
 def get_textures() -> dict:
+    """Build GUID -> texture info dict.
+
+    1.2 change: AssetRipper 1.3.14 extracts each sprite as a separate
+    Assets/Sprite/*.asset file. The icon field in objectInfo now references
+    a Sprite asset GUID (type 2, fileID 21300000) rather than a Texture2D
+    spriteSheet entry. We therefore index both:
+      - Sprite/*.asset.meta  (guid -> sprite asset with embedded rect + texture ref)
+      - Texture2D/*.png.meta (guid -> texture png path, used by sprite assets)
+    and combine them so callers receive a unified {guid: {rect, texture_path}} dict.
+    """
     textures = util.load_cache('textures')
     if textures is None:
         textures = {}
-        for filepath in iglob(os.path.join('dump/CoreKeeper/ExportedProject/Assets/Texture2D/*.png.meta')):
+
+        # Step 1: index all Texture2D PNGs by their GUID
+        texture_guid_to_path = {}
+        for filepath in iglob(os.path.join(util.DUMP_ROOT, 'Texture2D/*.png.meta')):
             with open(filepath, 'r') as stream:
                 metadata = yaml.safe_load(stream)
-                textures[metadata['guid']] = {
-                    'metadata': metadata,
-                    'filepath': filepath[:len(filepath) - 5]
-                }
+                texture_guid_to_path[metadata['guid']] = filepath[:-5]  # strip .meta
+
+        # Step 2: index each Sprite asset by its GUID.
+        # The Sprite/*.asset file contains m_Rect (the crop coordinates) and
+        # m_RD.texture (the Texture2D GUID). We read both here.
+        for meta_filepath in iglob(os.path.join(util.DUMP_ROOT, 'Sprite/*.asset.meta')):
+            with open(meta_filepath, 'r') as stream:
+                meta = yaml.safe_load(stream)
+            sprite_guid = meta['guid']
+            asset_filepath = meta_filepath[:-5]  # strip .meta
+
+            sprite_doc = UnityDocument.load_yaml(asset_filepath)
+            sprite_obj = sprite_doc.data[0]  # single Sprite object
+
+            # m_Rect holds pixel coordinates relative to bottom-left of the texture
+            rect = sprite_obj.m_Rect
+            # m_RD.texture references the Texture2D asset
+            texture_ref_guid = sprite_obj.m_RD['texture']['guid']
+            texture_path = texture_guid_to_path.get(texture_ref_guid)
+
+            textures[sprite_guid] = {
+                'rect': rect,
+                'texture_path': texture_path,
+                # Keep pixels_to_units for offset calculation (always 16 for game icons)
+                'pixels_to_units': sprite_obj.m_PixelsToUnits,
+            }
 
         util.set_cache('textures', textures)
     return textures
@@ -177,15 +218,20 @@ def get_item_translations():
 
 
 def get_object_ids() -> dict:
-    enum = util.get_enum('dump/CoreKeeper/ExportedProject/Assets/MonoScript/Pug.Base/ObjectID.cs')
-    # Edges cases for AmberLarva2 and GiantMushroom2
+    # 1.2 change: ObjectID.cs (MonoScript/Pug.Base/) no longer exists.
+    # Replaced by StreamingAssets/Conf/ID/ObjectID.json (tab-separated, no commas).
+    enum = util.get_id_json('ObjectID.json')
+    # Edge cases for AmberLarva2 and GiantMushroom2 (kept for compatibility)
     enum[5502] = 'GiantMushroom'
     enum[5503] = 'AmberLarva'
     return enum
 
 
 def get_set_bonuses():
-    set_bonuses_doc = UnityDocument.load_yaml('dump/CoreKeeper/ExportedProject/Assets/Resources/SetBonusesTable.asset')
+    # Resources/SetBonusesTable.asset path is unchanged in 1.2
+    set_bonuses_doc = UnityDocument.load_yaml(
+        os.path.join(util.DUMP_ROOT, 'Resources/SetBonusesTable.asset')
+    )
     mono_behaviour = set_bonuses_doc.data[0]
     mono_behvaiour_set_bonuses = mono_behaviour.setBonuses
     set_bonuses = {}
@@ -288,9 +334,9 @@ if __name__ == '__main__':
                 'isRange': is_range == 1
             }
 
-        # Add damage if there is a 'damage' property
+        # Add cooldown if there is a 'cooldown' property (skip if zero or non-numeric)
         cooldown = objectinfo.get('cooldown')
-        if cooldown is not None:
+        if cooldown is not None and isinstance(cooldown, (int, float)) and cooldown != 0:
             single_data['cooldown'] = round(1 / cooldown, 2)
 
         # Add setBonusId if these items belongs to one
@@ -303,54 +349,55 @@ if __name__ == '__main__':
         icon_offset_x = icon_offset['x']
         icon_offset_y = icon_offset['y']
 
-        # Get the texture file based on the icon object
-        texture = textures[icon['guid']]
-        # Loop over all the icons of the spritesheet and find the correct one
+        # 1.2 change: icon['guid'] now references a Sprite asset (Assets/Sprite/*.asset)
+        # rather than a Texture2D spriteSheet entry. get_textures() already resolved
+        # the sprite asset into {rect, texture_path, pixels_to_units}.
+        sprite_info = textures.get(icon['guid'])
         found_image = False
         cropped_image = None
-        for sprite in texture['metadata']['TextureImporter']['spriteSheet']['sprites']:
-            if sprite['internalID'] == icon['fileID']:
-                found_image = True
-                rect = sprite['rect']
-                x = rect['x']
-                y = rect['y']
-                width = rect['width']
-                height = rect['height']
-                sprite_pixels_to_units = texture['metadata']['TextureImporter']['spritePixelsToUnits']
-                offset_x = icon_offset_x * sprite_pixels_to_units
-                offset_y = icon_offset_y * sprite_pixels_to_units
 
-                # The coordinate system of the games starts from bottem left,
-                # so we have to reverse the y
-                # The spritesheet is perfectly uniform with 16x16 icons
-                # The tool sprites (which is also used for animation) on the other hand are not
-                # We have found x / y values of 40, 50, ...
-                # But the width is still 16 pixel of that icon
-                # We just have to crop it right
-                # We need to width - 16 and split that in 2
-                # For example: 40 - 16 = 24. We make the crop 12 pixel in both directions smaller
-                # This would mean for cropped_x to add 12 and cropped_x2 to remove 12
-                # ------------------- cropped_y to add 12 and cropped_y2 to remove 12
-                # For perfect values of 16 the result will be 0 and the crop won't be effected
-                # For some objectInfo the iconOffset is set to something other than 0
-                # We need to apply this offset to center the icon. Just multiply the offset with the pixel ratio
-                # and apply it on
-                image = Image.open(texture['filepath'])
-                diff = (width - 16) / 2
-                cropped_x = x + diff
-                cropped_y = image.height - y - width + diff + offset_y
-                cropped_x2 = x + width - diff + offset_x
-                cropped_y2 = image.height - y - diff
+        if sprite_info is not None and sprite_info.get('texture_path') is not None:
+            found_image = True
+            rect = sprite_info['rect']
+            x = rect['x']
+            y = rect['y']
+            width = rect['width']
+            height = rect['height']
+            sprite_pixels_to_units = sprite_info['pixels_to_units']
+            offset_x = icon_offset_x * sprite_pixels_to_units
+            offset_y = icon_offset_y * sprite_pixels_to_units
 
-                area = (cropped_x, cropped_y, cropped_x2, cropped_y2)
-                cropped_image = image.crop(area)
+            # The coordinate system of the game starts from bottom-left,
+            # so we have to reverse the y.
+            # See original comment for the diff / non-16px width handling.
+            image = Image.open(sprite_info['texture_path'])
+            diff = (width - 16) / 2
+            cropped_x = x + diff
+            cropped_y = image.height - y - width + diff + offset_y
+            cropped_x2 = x + width - diff + offset_x
+            cropped_y2 = image.height - y - diff
+
+            area = (cropped_x, cropped_y, cropped_x2, cropped_y2)
+            cropped_image = image.crop(area)
+        else:
+            # Fallback: icon GUID not found in Sprite assets (e.g. fileID==0 cases
+            # that were not filtered above, or entries in TEXTURE_WHOLE_IMAGE_BLACKLIST)
+            if object_id not in blacklist.TEXTURE_WHOLE_IMAGE_BLACKLIST:
+                logger.warning("Sprite GUID not found for object_id %d, icon guid=%s" % (object_id, icon.get('guid')))
 
         # Edge case for texture files that are not spritesheets
         if not found_image and cropped_image is None:
             if object_id not in blacklist.TEXTURE_WHOLE_IMAGE_BLACKLIST:
                 logger.warning("Edge case: %d. Using whole image" % object_id)
             found_image = True
-            image = Image.open(texture['filepath'])
+            # Try to find a texture directly (fallback for edge cases)
+            texture_guid = icon.get('guid')
+            texture = textures.get(texture_guid)
+            if texture and texture.get('texture_path'):
+                image = Image.open(texture['texture_path'])
+            else:
+                logger.warning("Skipping %d: no texture fallback available" % object_id)
+                continue
             cropped_image = image.crop((1, 0, 17, 16))
 
         # If we found no image we skip this and don't add anything

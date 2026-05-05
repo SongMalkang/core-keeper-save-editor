@@ -12,6 +12,10 @@ os.makedirs(CACHE_FOLDER, exist_ok=True)
 
 logger = logging.getLogger('util')
 
+# 1.2.0.7 dump root (AssetRipper 1.3.14 output)
+# PrefabInstance/ -> GameObject/, MonoScript/Pug.Base/ -> StreamingAssets/Conf/ID/*.json
+DUMP_ROOT = 'dump/ExportedProject/Assets'
+
 
 class Translation(TypedDict):
     term: str
@@ -43,9 +47,10 @@ def get_translations() -> [Translation]:
     if translations is not None:
         return translations
 
-    behaviour_ = UnityDocument.load_yaml('dump/CoreKeeper/ExportedProject/Assets/Resources/I2Languages.asset').filter(
-        class_names=('MonoBehaviour',)
-    )[0]
+    # Path unchanged between versions: Resources/I2Languages.asset
+    behaviour_ = UnityDocument.load_yaml(
+        os.path.join(DUMP_ROOT, 'Resources/I2Languages.asset')
+    ).filter(class_names=('MonoBehaviour',))[0]
     m_terms = behaviour_.mSource['mTerms']
 
     translations = []
@@ -57,6 +62,11 @@ def get_translations() -> [Translation]:
 
 
 def get_enum(path) -> dict:
+    """Parse a C# enum file and return {int_value: name} dict.
+
+    1.2 note: ObjectID and ConditionID are no longer shipped as .cs files.
+    Use get_id_json() instead for 1.2+ dumps.
+    """
     result = {}
     # Get all the object ids from the enum file with regex
     with open(os.path.join(path)) as file:
@@ -65,6 +75,26 @@ def get_enum(path) -> dict:
             enum_value = match.group(2)
             result[int(enum_value)] = enum_name
 
+    return result
+
+
+def get_id_json(json_filename: str) -> dict:
+    """Parse a 1.2+ StreamingAssets/Conf/ID/*.json file.
+
+    These files use a non-standard JSON format: tab-indented key-value pairs
+    without commas between entries. Returns {int_value: name} dict.
+
+    1.2 change: C# enum files (ObjectID.cs, ConditionID.cs) in MonoScript/Pug.Base/
+    were replaced by JSON files in StreamingAssets/Conf/ID/.
+    """
+    json_path = os.path.join(DUMP_ROOT, 'StreamingAssets', 'Conf', 'ID', json_filename)
+    result = {}
+    pattern = re.compile(r'"(\w+)":\s*(\d+)')
+    with open(json_path, 'r', encoding='utf-8-sig') as f:
+        for match in pattern.finditer(f.read()):
+            name = match.group(1)
+            value = int(match.group(2))
+            result[value] = name
     return result
 
 

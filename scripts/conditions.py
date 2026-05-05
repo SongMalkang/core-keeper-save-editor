@@ -9,7 +9,9 @@ import util
 
 
 def get_condition_ids() -> dict:
-    return util.get_enum('dump/CoreKeeper/ExportedProject/Assets/MonoScript/Pug.Base/ConditionID.cs')
+    # 1.2 change: ConditionID.cs (MonoScript/Pug.Base/) no longer exists.
+    # Replaced by StreamingAssets/Conf/ID/ConditionID.json.
+    return util.get_id_json('ConditionID.json')
 
 
 def effect_id_needs_to_be_divided(effect_id) -> bool:
@@ -50,11 +52,15 @@ if __name__ == '__main__':
         translation_value = translation['value']
         if term.startswith('Conditions/'):
             _, condition_name = term.split('/')
-            condition_id = condition_ids_enum[condition_name]
+            # 1.2 may add new condition names not yet in ConditionID.json; skip them
+            condition_id = condition_ids_enum.get(condition_name)
+            if condition_id is None:
+                continue
             condition_id_to_translation[condition_id] = translation_value
 
+    # Resources/ConditionsTable.asset path is unchanged in 1.2
     condition_table_doc = UnityDocument.load_yaml(
-        'dump/CoreKeeper/ExportedProject/Assets/Resources/ConditionsTable.asset'
+        os.path.join(util.DUMP_ROOT, 'Resources/ConditionsTable.asset')
     )
     mono_behaviour = condition_table_doc.data[0]
     condition_results = {}
@@ -70,9 +76,12 @@ if __name__ == '__main__':
 
             id_to_use_same_desc = condition['useSameDescAsId']
             if id_to_use_same_desc != 0:
-                condition_description = condition_id_to_translation[id_to_use_same_desc]
+                condition_description = condition_id_to_translation.get(id_to_use_same_desc)
             else:
-                condition_description = condition_id_to_translation[condition_id]
+                condition_description = condition_id_to_translation.get(condition_id)
+            # 1.2 may add new condition IDs without translations yet; skip them
+            if condition_description is None:
+                continue
 
             # We will use result like in chmod with the binary numbers
             # x2 x1
