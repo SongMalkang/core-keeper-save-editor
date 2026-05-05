@@ -13,3 +13,4 @@ export * from './save-file/skill-talent-tree';
 export * from './save-file/character-customization';
 export * from './save-file/int64-pair';
 export * from './save-file/character-customization-new';
+export * from './customization-options';
